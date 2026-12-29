@@ -250,18 +250,17 @@ def handle_blender_render(inp: dict):
             fps = int(inp.get("fps", 24))
             crf = int(inp.get("crf", 18))
             mp4_path = workdir / "chunk.mp4"
-            # Build concat list so non-contiguous or offset frame numbers work cleanly
-            list_file = workdir / "frames.txt"
-            dur = 1.0 / fps
-            with open(list_file, "w") as lf:
-                for p in files:
-                    lf.write(f"file '{p}'\nduration {dur:.6f}\n")
-                lf.write(f"file '{files[-1]}'\n")
+            # Stage symlinks 000001.ext.. so ffmpeg outputs the EXACT frame count (zero concat dup frames)
+            seq_dir = workdir / "_seq"
+            seq_dir.mkdir(exist_ok=True)
+            ext = files[0].suffix.lower()
+            for i, p in enumerate(files, start=1):
+                (seq_dir / f"{i:06d}{ext}").symlink_to(p)
             ff_cmd = [
                 "ffmpeg", "-y", "-hide_banner", "-loglevel", "error",
-                "-f", "concat", "-safe", "0", "-i", str(list_file),
+                "-framerate", str(fps), "-i", str(seq_dir / f"%06d{ext}"),
                 "-vf", "pad=ceil(iw/2)*2:ceil(ih/2)*2",
-                "-r", str(fps), "-c:v", "libx264", "-preset", "fast",
+                "-c:v", "libx264", "-preset", "fast",
                 "-crf", str(crf), "-pix_fmt", "yuv420p", "-movflags", "+faststart",
                 str(mp4_path),
             ]
