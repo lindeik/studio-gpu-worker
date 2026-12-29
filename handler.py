@@ -201,6 +201,10 @@ def handle_blender_render(inp: dict):
         if script_file:
             cmd += ["-P", str(workdir / script_file)]
 
+        # Re-apply GPU/OptiX & CLI overrides after user script (in case script reset factory settings)
+        if inp.get("auto_gpu", True) and inp.get("invoke_render", True):
+            cmd += ["-P", "/app/auto_gpu.py"]
+
         cmd += ["--python-exit-code", "1"]
 
         frame_start = inp.get("frame_start")
