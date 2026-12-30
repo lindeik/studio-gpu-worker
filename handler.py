@@ -175,13 +175,21 @@ def handle_blender_render(inp: dict):
         if not blend_file and not script_file:
             return {"ok": False, "error": "Provide blend_file and/or script_file"}
 
+        frame_step = max(1, int(inp.get("frame_step") or 1))
         render_opts = {
             "engine": inp.get("engine", "KEEP"),
+            "preset": inp.get("preset"),
             "width": inp.get("width"),
             "height": inp.get("height"),
+            "max_short_edge": inp.get("max_short_edge"),
             "percentage": inp.get("percentage"),
             "samples": inp.get("samples"),
+            "cycles_samples": inp.get("cycles_samples"),
+            "eevee_samples": inp.get("eevee_samples"),
+            "adaptive_threshold": inp.get("adaptive_threshold"),
+            "max_bounces": inp.get("max_bounces"),
             "fps": inp.get("fps"),
+            "frame_step": frame_step,
             "file_format": inp.get("file_format", "PNG"),
             "fast_preview": bool(inp.get("fast_preview", False)),
             "output_pattern": str(out_dir / "frame_####"),
@@ -217,8 +225,13 @@ def handle_blender_render(inp: dict):
             if single_frame is not None:
                 cmd += ["-f", str(int(single_frame))]
             elif frame_start is not None and frame_end is not None:
-                cmd += ["-s", str(int(frame_start)), "-e", str(int(frame_end)), "-a"]
+                cmd += ["-s", str(int(frame_start)), "-e", str(int(frame_end))]
+                if frame_step > 1:
+                    cmd += ["-j", str(frame_step)]
+                cmd += ["-a"]
             elif not script_file:
+                if frame_step > 1:
+                    cmd += ["-j", str(frame_step)]
                 cmd += ["-a"]
 
         extra_args = inp.get("script_args") or []
@@ -250,6 +263,9 @@ def handle_blender_render(inp: dict):
         if inp.get("encode_mp4") and len(files) >= 1 and files[0].suffix.lower() in (".png", ".jpg", ".jpeg"):
             fps = int(inp.get("fps", 24))
             crf = int(inp.get("crf", 18))
+            in_fps = max(1.0, float(fps) / float(frame_step))
+            in_fps_str = f"{in_fps:.6f}".rstrip("0").rstrip(".")
+            out_rate_args = ["-r", str(fps)] if frame_step > 1 else []
             mp4_path = workdir / "chunk.mp4"
             # Stage symlinks 000001.ext.. so ffmpeg outputs the EXACT frame count (zero concat dup frames)
             seq_dir = workdir / "_seq"
@@ -260,7 +276,8 @@ def handle_blender_render(inp: dict):
             # Prefer hardware NVENC GPU encode (5-8x faster than CPU libx264) with clean libx264 fallback
             nvenc_cmd = [
                 "ffmpeg", "-y", "-hide_banner", "-loglevel", "error",
-                "-framerate", str(fps), "-i", str(seq_dir / f"%06d{ext}"),
+                "-framerate", in_fps_str, "-i", str(seq_dir / f"%06d{ext}"),
+                *out_rate_args,
                 "-vf", "pad=ceil(iw/2)*2:ceil(ih/2)*2",
                 "-c:v", "h264_nvenc", "-preset", "p4", "-rc", "vbr",
                 "-cq", str(crf), "-b:v", "0", "-pix_fmt", "yuv420p", "-movflags", "+faststart",
@@ -271,7 +288,8 @@ def handle_blender_render(inp: dict):
             if ff_rc != 0:
                 ff_cmd = [
                     "ffmpeg", "-y", "-hide_banner", "-loglevel", "error",
-                    "-framerate", str(fps), "-i", str(seq_dir / f"%06d{ext}"),
+                    "-framerate", in_fps_str, "-i", str(seq_dir / f"%06d{ext}"),
+                    *out_rate_args,
                     "-vf", "pad=ceil(iw/2)*2:ceil(ih/2)*2",
                     "-c:v", "libx264", "-preset", "fast",
                     "-crf", str(crf), "-pix_fmt", "yuv420p", "-movflags", "+faststart",

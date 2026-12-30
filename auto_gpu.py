@@ -48,15 +48,33 @@ def apply_overrides():
         scene.render.resolution_x = int(opts["width"])
     if opts.get("height"):
         scene.render.resolution_y = int(opts["height"])
+    if opts.get("max_short_edge") and not opts.get("width") and not opts.get("height"):
+        rx = max(2, int(scene.render.resolution_x))
+        ry = max(2, int(scene.render.resolution_y))
+        short = min(rx, ry)
+        scale = float(opts["max_short_edge"]) / float(short)
+        scene.render.resolution_x = max(64, int(round((rx * scale) / 2.0)) * 2)
+        scene.render.resolution_y = max(64, int(round((ry * scale) / 2.0)) * 2)
+        scene.render.resolution_percentage = 100
     if opts.get("percentage"):
         scene.render.resolution_percentage = int(opts["percentage"])
+
     if opts.get("samples"):
         if scene.render.engine == "CYCLES":
             scene.cycles.samples = int(opts["samples"])
         elif hasattr(scene, "eevee") and hasattr(scene.eevee, "taa_render_samples"):
             scene.eevee.taa_render_samples = int(opts["samples"])
+    else:
+        if scene.render.engine == "CYCLES" and opts.get("cycles_samples"):
+            scene.cycles.samples = int(opts["cycles_samples"])
+        elif scene.render.engine != "CYCLES" and opts.get("eevee_samples"):
+            if hasattr(scene, "eevee") and hasattr(scene.eevee, "taa_render_samples"):
+                scene.eevee.taa_render_samples = int(opts["eevee_samples"])
+
     if opts.get("fps"):
         scene.render.fps = int(opts["fps"])
+    if opts.get("frame_step") and int(opts["frame_step"]) > 1:
+        scene.frame_step = int(opts["frame_step"])
     if opts.get("file_format"):
         scene.render.image_settings.file_format = opts["file_format"]
     if opts.get("fast_preview"):
@@ -65,8 +83,16 @@ def apply_overrides():
             scene.render.image_settings.compression = 15
         if scene.render.engine == "CYCLES":
             scene.cycles.use_adaptive_sampling = True
-            scene.cycles.adaptive_threshold = 0.04
+            scene.cycles.adaptive_threshold = float(opts.get("adaptive_threshold") or 0.04)
             scene.cycles.use_denoising = True
+            if opts.get("max_bounces"):
+                mb = int(opts["max_bounces"])
+                scene.cycles.max_bounces = min(scene.cycles.max_bounces, mb)
+                scene.cycles.diffuse_bounces = min(scene.cycles.diffuse_bounces, mb)
+                scene.cycles.glossy_bounces = min(scene.cycles.glossy_bounces, mb)
+        elif hasattr(scene, "eevee"):
+            if opts.get("preset") == "draft" and hasattr(scene.eevee, "use_volumetric_shadows"):
+                scene.eevee.use_volumetric_shadows = False
     if opts.get("output_pattern"):
         scene.render.filepath = opts["output_pattern"]
 
