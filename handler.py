@@ -183,6 +183,7 @@ def handle_blender_render(inp: dict):
             "samples": inp.get("samples"),
             "fps": inp.get("fps"),
             "file_format": inp.get("file_format", "PNG"),
+            "fast_preview": bool(inp.get("fast_preview", False)),
             "output_pattern": str(out_dir / "frame_####"),
         }
         env = dict(os.environ)

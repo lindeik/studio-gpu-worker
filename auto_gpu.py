@@ -59,6 +59,14 @@ def apply_overrides():
         scene.render.fps = int(opts["fps"])
     if opts.get("file_format"):
         scene.render.image_settings.file_format = opts["file_format"]
+    if opts.get("fast_preview"):
+        if scene.render.image_settings.file_format == "PNG":
+            scene.render.image_settings.color_depth = "8"
+            scene.render.image_settings.compression = 15
+        if scene.render.engine == "CYCLES":
+            scene.cycles.use_adaptive_sampling = True
+            scene.cycles.adaptive_threshold = 0.04
+            scene.cycles.use_denoising = True
     if opts.get("output_pattern"):
         scene.render.filepath = opts["output_pattern"]
 
