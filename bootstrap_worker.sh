@@ -25,7 +25,7 @@ if [ ! -x /opt/blender/blender ]; then
 
   apt-get update -qq
   apt-get install -y -qq --no-install-recommends \
-    ffmpeg xz-utils python3 python3-venv python3-pip \
+    ffmpeg xz-utils zstd python3 python3-venv python3-pip \
     libgl1 libegl1 libglvnd0 libglx0 libopengl0 libvulkan1 \
     libx11-6 libxi6 libxxf86vm1 libxfixes3 libxrender1 libsm6 \
     libxkbcommon0 libfontconfig1 libfreetype6 libgomp1 \
