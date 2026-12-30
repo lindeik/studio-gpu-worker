@@ -256,18 +256,32 @@ def handle_blender_render(inp: dict):
             ext = files[0].suffix.lower()
             for i, p in enumerate(files, start=1):
                 (seq_dir / f"{i:06d}{ext}").symlink_to(p)
-            ff_cmd = [
+            # Prefer hardware NVENC GPU encode (5-8x faster than CPU libx264) with clean libx264 fallback
+            nvenc_cmd = [
                 "ffmpeg", "-y", "-hide_banner", "-loglevel", "error",
                 "-framerate", str(fps), "-i", str(seq_dir / f"%06d{ext}"),
                 "-vf", "pad=ceil(iw/2)*2:ceil(ih/2)*2",
-                "-c:v", "libx264", "-preset", "fast",
-                "-crf", str(crf), "-pix_fmt", "yuv420p", "-movflags", "+faststart",
+                "-c:v", "h264_nvenc", "-preset", "p4", "-rc", "vbr",
+                "-cq", str(crf), "-b:v", "0", "-pix_fmt", "yuv420p", "-movflags", "+faststart",
                 str(mp4_path),
             ]
-            ff_rc, ff_s, ff_log = _run(ff_cmd, cwd=str(workdir))
+            ff_rc, ff_s, ff_log = _run(nvenc_cmd, cwd=str(workdir))
+            encoder_used = "h264_nvenc"
+            if ff_rc != 0:
+                ff_cmd = [
+                    "ffmpeg", "-y", "-hide_banner", "-loglevel", "error",
+                    "-framerate", str(fps), "-i", str(seq_dir / f"%06d{ext}"),
+                    "-vf", "pad=ceil(iw/2)*2:ceil(ih/2)*2",
+                    "-c:v", "libx264", "-preset", "fast",
+                    "-crf", str(crf), "-pix_fmt", "yuv420p", "-movflags", "+faststart",
+                    str(mp4_path),
+                ]
+                ff_rc, ff_s, ff_log = _run(ff_cmd, cwd=str(workdir))
+                encoder_used = "libx264"
             if ff_rc != 0:
                 return {"ok": False, "error": "ffmpeg encode failed", "ffmpeg_log": ff_log, "render_seconds": render_s}
             result["encode_seconds"] = ff_s
+            result["encoder"] = encoder_used
             result["output"] = _pack_or_upload_output(mp4_path, inp.get("output_upload_url"), "video/mp4")
             return result
 
